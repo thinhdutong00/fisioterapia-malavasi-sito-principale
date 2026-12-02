@@ -144,11 +144,34 @@ export async function POST(request: Request) {
       attribution,
     });
 
+    // Versione in solo testo inviata insieme all'HTML: i messaggi con entrambe
+    // le parti vengono classificati come spam meno spesso.
+    const emailText = [
+      "Nuova richiesta di valutazione - Studio Fisioterapico Malavasi",
+      "",
+      `Richiesta: ${requestLabel || "Da definire"}`,
+      paginaOrigine ? `Pagina di provenienza: ${paginaOrigine}` : null,
+      "",
+      `Nome: ${nome}`,
+      `Telefono: ${telefono}`,
+      `Email: ${email || "Non indicata"}`,
+      "",
+      sheetMessage,
+      "",
+      `Sede: ${sede}`,
+      `Giorni: ${giorniPreferiti.join(", ")}`,
+      `Fascia oraria: ${fasciaOraria}`,
+      attachment ? `Allegato: ${attachment.filename}` : null,
+      "",
+      "Richiesta ricevuta tramite fisioterapiamalavasi.it",
+    ].filter((line) => line !== null).join("\n");
+
     const { data: resendData, error } = await resend.emails.send({
       from: "Studio Malavasi <notifiche@fisioterapiamalavasi.it>",
       to: ["fisioterapiamalavasi@gmail.com"],
       subject: `[${safeSubjectContext}] ${safeSubjectName} — ${sede}`,
       attachments: attachment ? [{ filename: attachment.filename, content: attachment.content }] : [],
+      text: emailText,
       html: `
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#022166;line-height:1.5;max-width:640px;margin:0 auto;padding:20px;">
           <div style="border-bottom:2px solid #55B4FF;padding-bottom:20px;margin-bottom:30px;">
