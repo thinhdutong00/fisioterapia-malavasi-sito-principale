@@ -14,6 +14,7 @@ import {
   type BookingKind,
   type BookingOption,
 } from "@/app/data/booking";
+import { captureAttribution } from "@/app/lib/attribution";
 
 export type AssessmentConfig = {
   condition?: string;
@@ -240,6 +241,8 @@ export default function NewAssessmentForm({ config }: { config: AssessmentConfig
   const [error, setError] = useState("");
   const [isSending, setIsSending] = useState(false);
   const sendingRef = useRef(false);
+  // Resta invariato nei tentativi ripetuti: il foglio richieste lo usa per evitare doppioni.
+  const requestIdRef = useRef("");
   const headingRef = useRef<HTMLHeadingElement>(null);
   const lastStep = useRef(step);
   const uploadRef = useRef<HTMLInputElement>(null);
@@ -364,6 +367,7 @@ export default function NewAssessmentForm({ config }: { config: AssessmentConfig
       const attachment = file && data.diagnosiMedica === "Sì"
         ? { filename: file.name, content: await fileToBase64(file), contentType: file.type }
         : null;
+      if (!requestIdRef.current) requestIdRef.current = crypto.randomUUID();
       const response = await fetch("/api/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -377,6 +381,8 @@ export default function NewAssessmentForm({ config }: { config: AssessmentConfig
           telefono: data.telefono.trim(),
           email: data.email.trim(),
           attachment,
+          requestId: requestIdRef.current,
+          attribution: captureAttribution(),
         }),
       });
 

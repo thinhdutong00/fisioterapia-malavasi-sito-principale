@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import { deliverLeadToSheet, isRequestId, readAttribution, safePath } from "@/app/lib/lead-sheet";
 
 export const runtime = "nodejs";
+// Margine per l'avvio a freddo e il redirect della web app Apps Script.
+export const maxDuration = 60;
 
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 const allowedDays = new Set(["Lun", "Mar", "Mer", "Gio", "Ven"]);
@@ -85,6 +88,9 @@ export async function POST(request: Request) {
     const telefono = readText(body.telefono, 30);
     const email = readText(body.email, 254);
     const privacy = body.privacy === true;
+    // Lo stesso ID accompagna i tentativi ripetuti, così il foglio non crea righe doppie.
+    const requestId = isRequestId(body.requestId) ? body.requestId : crypto.randomUUID();
+    const attribution = readAttribution(body.attribution);
     const giorniPreferiti = Array.isArray(body.giorniPreferiti)
       ? body.giorniPreferiti.map((day) => readText(day, 10)).filter((day) => allowedDays.has(day))
       : [];
@@ -108,6 +114,35 @@ export async function POST(request: Request) {
     const safeSubjectName = nome.replace(/[\r\n]+/g, " ").slice(0, 80);
     const safeSubjectContext = requestLabel.replace(/[\r\n]+/g, " ").slice(0, 100);
     const resend = new Resend(apiKey);
+
+    const sheetMessage = [
+      `Difficoltà principale: ${problema}`,
+      problemaSpecifico ? `Descrizione: ${problemaSpecifico}` : "",
+      `Durata: ${durata}`,
+      `Limitazione: ${limitazione}`,
+      `Obiettivo: ${obiettivo}`,
+      obiettivoSpecifico ? `Dettaglio obiettivo: ${obiettivoSpecifico}` : "",
+      `Fisioterapia precedente: ${giaFattoFisio}`,
+      `Diagnosi o referto: ${diagnosiMedica}`,
+      `Fascia d’età: ${eta}`,
+      `Dolore acuto o peggiorato di recente: ${urgenza}`,
+      sede === "Domicilio" ? `Indirizzo: ${indirizzo}` : "",
+    ].filter(Boolean).join("\n");
+
+    // Parte insieme all'email e non blocca mai la richiesta: l'esito viene solo registrato nei log.
+    const sheetDelivery = deliverLeadToSheet({
+      requestId,
+      nome,
+      telefono,
+      email,
+      sede,
+      servizio: requestLabel,
+      giorniPreferiti: giorniPreferiti.join(", "),
+      orariPreferiti: fasciaOraria,
+      messaggio: sheetMessage,
+      pagina: safePath(paginaOrigine),
+      attribution,
+    });
 
     const { data: resendData, error } = await resend.emails.send({
       from: "Studio Malavasi <notifiche@fisioterapiamalavasi.it>",
@@ -168,6 +203,7 @@ export async function POST(request: Request) {
       `,
     });
 
+    await sheetDelivery;
     if (error) return NextResponse.json({ error: "Invio non riuscito" }, { status: 502 });
     return NextResponse.json(resendData);
   } catch {
