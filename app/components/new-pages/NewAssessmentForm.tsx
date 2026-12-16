@@ -15,6 +15,7 @@ import {
   type BookingOption,
 } from "@/app/data/booking";
 import { captureAttribution } from "@/app/lib/attribution";
+import { trackAnalyticsEvent } from "@/app/lib/analytics";
 
 export type AssessmentConfig = {
   condition?: string;
@@ -387,6 +388,11 @@ export default function NewAssessmentForm({ config }: { config: AssessmentConfig
       });
 
       if (!response.ok) throw new Error("Invio non riuscito");
+      // Una volta per richiesta confermata dal server; nessun dato del modulo.
+      trackAnalyticsEvent("generate_lead", {
+        form_kind: "valutazione",
+        page_origin: window.location.pathname,
+      });
       router.push("/conferma");
     } catch {
       setError("Non siamo riusciti a inviare la richiesta. Riprova oppure chiamaci al 333 822 5464.");

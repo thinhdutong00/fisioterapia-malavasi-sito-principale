@@ -1,16 +1,19 @@
 "use client";
 
 import Script from "next/script";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  GA_MEASUREMENT_ID,
+  disableAnalytics,
+  enableAnalytics,
+  ensureGtag,
+  isProductionHost,
+  trackAnalyticsEvent,
+} from "../lib/analytics";
 
 type CookieConsent = {
   analytics?: boolean;
   ads?: boolean;
-};
-
-type ConsentWindow = Window & {
-  gtag?: (...args: unknown[]) => void;
-  dataLayer?: unknown[];
 };
 
 function getConsentChoices() {
@@ -34,18 +37,14 @@ function hasMarketingConsent() {
   return choices.analytics || choices.ads;
 }
 
+let consentInitialized = false;
+
 function initializeConsentMode() {
-  const consentWindow = window as ConsentWindow;
+  if (consentInitialized) return;
+  consentInitialized = true;
   const choices = getConsentChoices();
 
-  consentWindow.dataLayer = consentWindow.dataLayer || [];
-  consentWindow.gtag =
-    consentWindow.gtag ||
-    ((...args: unknown[]) => {
-      consentWindow.dataLayer?.push(args);
-    });
-
-  consentWindow.gtag("consent", "default", {
+  ensureGtag()("consent", "default", {
     ad_storage: choices.ads ? "granted" : "denied",
     ad_user_data: choices.ads ? "granted" : "denied",
     ad_personalization: choices.ads ? "granted" : "denied",
@@ -54,26 +53,65 @@ function initializeConsentMode() {
   });
 }
 
+// Tocchi sui link del telefono e di WhatsApp: si registra solo il tipo di link.
+function trackContactClick(event: MouseEvent) {
+  const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  const href = target?.getAttribute("href") || "";
+  if (href.startsWith("tel:")) {
+    trackAnalyticsEvent("click_telefono", { link_url: href });
+  } else if (/^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(href)) {
+    trackAnalyticsEvent("click_whatsapp", { link_url: "https://wa.me/" });
+  }
+}
+
 export default function MarketingScripts() {
   const [enabled, setEnabled] = useState(false);
+  const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
+  const analyticsConfigured = useRef(false);
 
   useEffect(() => {
     const syncConsent = () => {
       const consentEnabled = hasMarketingConsent();
       if (consentEnabled) initializeConsentMode();
       setEnabled(consentEnabled);
+
+      const analyticsConsent = getConsentChoices().analytics && isProductionHost();
+      if (analyticsConsent) {
+        enableAnalytics();
+        if (!analyticsConfigured.current) {
+          analyticsConfigured.current = true;
+          const gtag = ensureGtag();
+          gtag("js", new Date());
+          gtag("config", GA_MEASUREMENT_ID);
+        }
+      } else if (!getConsentChoices().analytics) {
+        disableAnalytics();
+      }
+      setAnalyticsEnabled(analyticsConsent);
     };
 
     syncConsent();
     window.addEventListener("cookie-consent-updated", syncConsent);
+    document.addEventListener("click", trackContactClick, true);
 
-    return () => window.removeEventListener("cookie-consent-updated", syncConsent);
+    return () => {
+      window.removeEventListener("cookie-consent-updated", syncConsent);
+      document.removeEventListener("click", trackContactClick, true);
+    };
   }, []);
 
   if (!enabled) return null;
 
   return (
     <>
+      {analyticsEnabled && (
+        <Script
+          id="ga4-script"
+          src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+          strategy="afterInteractive"
+        />
+      )}
+
       <Script id="gtm-script" strategy="lazyOnload">
         {`
           (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
