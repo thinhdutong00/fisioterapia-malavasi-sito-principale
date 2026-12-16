@@ -25,7 +25,7 @@ Lo script `integrations/google-apps-script/analytics-search-console.gs` (progett
 | --- | --- | --- |
 | Dati Analytics | una riga per giorno: visite, utenti, pagine viste, clic telefono, clic WhatsApp, richieste inviate | Analytics, dal 16/12/2026 |
 | Pagine più viste | le 100 pagine più viste negli ultimi 28 giorni | Analytics |
-| Search Console - Giorni | una riga per giorno: clic, impressioni, CTR, posizione media | Search Console, dal 01/09/2026 |
+| Search Console - Giorni | una riga per giorno, la più recente in alto: clic, impressioni, CTR, posizione media | Search Console, dal 01/09/2026 |
 | Search Console - Ricerche | le 250 ricerche su Google con più clic negli ultimi 28 giorni disponibili | Search Console |
 | Search Console - Pagine | le 100 pagine con più clic negli stessi giorni | Search Console |
 
