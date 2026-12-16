@@ -176,17 +176,27 @@ function aggiornaSearchConsole_(spreadsheet) {
   const period = Utilities.formatDate(topStart, MAL_TIME_ZONE_, 'dd/MM/yyyy') + ' - ' +
     Utilities.formatDate(lastDay, MAL_TIME_ZONE_, 'dd/MM/yyyy');
 
-  const queries = searchConsoleQuery_(Object.assign({ dimensions: ['query'], rowLimit: MAL_TOP_QUERIES_ }, range));
+  const queries = topRows_(searchConsoleQuery_(Object.assign({ dimensions: ['query'], rowLimit: 25000 }, range)), MAL_TOP_QUERIES_);
   writeTable_(spreadsheet, MAL_SHEETS_.scQueries,
     queries.map((row) => [row.keys[0], row.clicks, row.impressions, row.ctr, row.position]),
     'Fonte: Google Search Console. Ricerche su Google che hanno mostrato il sito dal ' + period +
-    ', ordinate per clic. Google non mostra le ricerche fatte da pochissime persone.');
+    ', ordinate per clic e poi per impressioni. Google non mostra le ricerche fatte da pochissime persone.');
 
-  const pages = searchConsoleQuery_(Object.assign({ dimensions: ['page'], rowLimit: MAL_TOP_PAGES_ }, range));
+  const pages = topRows_(searchConsoleQuery_(Object.assign({ dimensions: ['page'], rowLimit: 25000 }, range)), MAL_TOP_PAGES_);
+  // Le pagine del sito principale (www) restano come percorso; gli altri indirizzi
+  // (senza www o di altri sottodomini) restano interi per distinguerli.
   writeTable_(spreadsheet, MAL_SHEETS_.scPages,
-    pages.map((row) => [row.keys[0].replace(/^https?:\/\/(www\.)?fisioterapiamalavasi\.it/, '') || '/',
+    pages.map((row) => [row.keys[0].replace(/^https:\/\/www\.fisioterapiamalavasi\.it(?=\/)/, ''),
       row.clicks, row.impressions, row.ctr, row.position]),
-    'Fonte: Google Search Console. Pagine del sito mostrate su Google dal ' + period + ', ordinate per clic.');
+    'Fonte: Google Search Console. Pagine del sito mostrate su Google dal ' + period +
+    ', ordinate per clic e poi per impressioni. Gli indirizzi completi sono quelli senza www o di altri sottodomini.');
+}
+
+/** Le righe con più clic e, a parità, con più impressioni. */
+function topRows_(rows, limit) {
+  return rows.slice()
+    .sort((left, right) => (right.clicks - left.clicks) || (right.impressions - left.impressions))
+    .slice(0, limit);
 }
 
 function searchConsoleQuery_(body) {
